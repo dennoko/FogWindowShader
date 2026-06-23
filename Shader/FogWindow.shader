@@ -2,14 +2,14 @@
 //
 // 1枚のポリゴン（または薄いボックス）内部で完結するオパーク駆動の窓。
 // 視差で隠れていた領域がスライドして現れる「中央1/3切り出し法」により
-// テクスチャの引き延ばし（Streaking）を排除し、2層の雲の自動スクロールを加える。
+// テクスチャの引き延ばし（Streaking）を排除し、4層の雲の自動スクロールを加える。
 //
 // レイヤー構成（手前→奥に lerp で合成）:
-//   Layer 3  (中景)    : 遠景の山・街・樹木
-//   Layer 2b (遠景・近) : 流れる雲（手前）… 自動 UV スクロール
-//   Layer 2  (遠景・奥) : 流れる雲（奥）  … 自動 UV スクロール
-//   Layer 1  (最奥)    : 太陽・月などの擬似光源
-//   ベース(下地)        : 空＋地面の上下グラデーション（数式補間・境界可変）
+//   Layer 3  (中景)     : 遠景の山・街・樹木
+//   雲 4層 (遠景)       : 共有1テクスチャを Tint/Depth/Speed/Offset 別で
+//                         奥→手前に4枚重ねる … 自動 UV スクロール
+//   Layer 1  (最奥)     : 太陽・月などの擬似光源
+//   ベース(下地)         : 空＋地面の上下グラデーション（数式補間・境界可変）
 Shader "Custom/FogWindow"
 {
     Properties
@@ -20,36 +20,51 @@ Shader "Custom/FogWindow"
         _GroundTopColor    ("Ground Top Color (horizon)", Color) = (0.45, 0.50, 0.40, 1)
         _GroundBottomColor ("Ground Bottom Color",        Color) = (0.20, 0.25, 0.18, 1)
         // 空(上)と地面(下)の境界高さ。窓 UV.y 単位。
-        _HorizonHeight ("Horizon Height (sky / ground)", Range(0, 1)) = 0.35
+        _HorizonHeight ("Horizon Height (sky / ground)", Range(-1, 1)) = 0.35
+        // 水平線(境界)の視差量。覗き込む角度に応じて境界が上下にスライドする。
+        // 大きくすると、見上げれば地平線が窓外へ消えて全面が空に、少し見下ろせば
+        // 全面が地面になる。深度を強く効かせたいので調整幅を広く取る。
+        _HorizonDepth  ("Horizon Depth (parallax)", Range(0, 5)) = 1.0
 
         [Header(Layer 1 Sun Moon)]
         [NoScaleOffset] _SunTex   ("Sun / Moon (RGBA)", 2D) = "black" {}
         _SunColor  ("Sun Color", Color) = (1.0, 0.95, 0.8, 1)
         _SunDepth  ("Sun Depth (parallax)",  Range(0, 0.5)) = 0.45
         _SunEmission ("Sun / Moon Emission Strength", Range(0, 20)) = 0.0
+        _SunOffset ("Sun Offset (XY)", Vector) = (0, 0, 0, 0)
+        _SunScale  ("Sun Scale (XY)", Vector) = (1, 1, 1, 1)
 
-        [Header(Layer 2 Clouds Far)]
-        [NoScaleOffset] _CloudTex ("Cloud Far (RGBA)", 2D) = "black" {}
-        _CloudColor ("Cloud Far Tint", Color) = (1, 1, 1, 1)
-        _CloudDepth ("Cloud Far Depth (parallax)", Range(0, 0.5)) = 0.30
-        _CloudSpeed ("Cloud Far Speed (xy)", Vector) = (0.01, 0.0, 0, 0)
+        [Header(Clouds (shared texture, 4 layers))]
+        // 4層の雲が共有する1枚のテクスチャ（Wrap Mode = Repeat 推奨）。
+        // 各層は Tint / Depth / Speed / Offset を個別に持ち、同じ絵から
+        // 別々の雲帯として重なり合うことでテクスチャを節約しつつ表現を豊かにする。
+        [NoScaleOffset] _CloudTex ("Cloud (RGBA, shared)", 2D) = "black" {}
 
-        [Header(Layer 2b Clouds Near)]
-        [NoScaleOffset] _Cloud2Tex ("Cloud Near (RGBA)", 2D) = "black" {}
-        _Cloud2Color ("Cloud Near Tint", Color) = (1, 1, 1, 1)
-        _Cloud2Depth ("Cloud Near Depth (parallax)", Range(0, 0.5)) = 0.20
-        _Cloud2Speed ("Cloud Near Speed (xy)", Vector) = (0.02, 0.0, 0, 0)
+        // Layer 1（最奥の雲）
+        _Cloud1Color  ("Cloud 1 Tint", Color) = (1, 1, 1, 1)
+        _Cloud1Depth  ("Cloud 1 Depth (parallax)", Range(0, 0.5)) = 0.34
+        _Cloud1Speed  ("Cloud 1 Speed (xy)", Vector) = (0.008, 0.0, 0, 0)
+        _Cloud1Offset ("Cloud 1 Offset (XY)", Vector) = (0, 0, 0, 0)
 
-        [Header(Layer 3 Mid Scenery)]
-        [NoScaleOffset] _ObjTex ("Mid Scenery (RGBA)", 2D) = "black" {}
-        _ObjColor ("Mid Scenery Tint", Color) = (1, 1, 1, 1)
-        _ObjDepth ("Object Depth (parallax)", Range(0, 0.5)) = 0.18
+        // Layer 2
+        _Cloud2Color  ("Cloud 2 Tint", Color) = (1, 1, 1, 1)
+        _Cloud2Depth  ("Cloud 2 Depth (parallax)", Range(0, 0.5)) = 0.28
+        _Cloud2Speed  ("Cloud 2 Speed (xy)", Vector) = (0.013, 0.0, 0, 0)
+        _Cloud2Offset ("Cloud 2 Offset (XY)", Vector) = (0.25, 0.1, 0, 0)
 
-        [Header(Glass Surface)]
-        [Normal][NoScaleOffset] _GlassNormal ("Glass Normal Map", 2D) = "bump" {}
-        _GlassNormalStrength ("Glass Normal Strength", Range(0, 2)) = 0.5
-        _GlassGloss ("Glass Gloss (reflection)", Range(0, 1)) = 0.5
-        _GlassSpecColor ("Glass Spec Color", Color) = (1, 1, 1, 1)
+        // Layer 3
+        _Cloud3Color  ("Cloud 3 Tint", Color) = (1, 1, 1, 1)
+        _Cloud3Depth  ("Cloud 3 Depth (parallax)", Range(0, 0.5)) = 0.22
+        _Cloud3Speed  ("Cloud 3 Speed (xy)", Vector) = (0.020, 0.0, 0, 0)
+        _Cloud3Offset ("Cloud 3 Offset (XY)", Vector) = (0.5, 0.2, 0, 0)
+
+        // Layer 4（最も手前の雲）
+        _Cloud4Color  ("Cloud 4 Tint", Color) = (1, 1, 1, 1)
+        _Cloud4Depth  ("Cloud 4 Depth (parallax)", Range(0, 0.5)) = 0.16
+        _Cloud4Speed  ("Cloud 4 Speed (xy)", Vector) = (0.030, 0.0, 0, 0)
+        _Cloud4Offset ("Cloud 4 Offset (XY)", Vector) = (0.75, 0.35, 0, 0)
+
+        [Header(Glass Blur)]
         // 曇りガラスのブラー強度。大きいほど外の景色がぼやけ、色の塊だけが見える。
         _BlurStrength ("Frost Blur Strength", Range(0, 1)) = 0.0
         // ブラーの最大半径（窓UV単位）。_BlurStrength=1 のときのサンプル円の広さ。
@@ -82,30 +97,36 @@ Shader "Custom/FogWindow"
             float4 _GroundTopColor;
             float4 _GroundBottomColor;
             float  _HorizonHeight;
+            float  _HorizonDepth;
 
             sampler2D _SunTex;
             float4    _SunColor;
             float     _SunDepth;
             float     _SunEmission;
+            float4    _SunOffset;
+            float4    _SunScale;
 
             sampler2D _CloudTex;
-            float4    _CloudColor;
-            float     _CloudDepth;
-            float4    _CloudSpeed;
+            float4    _Cloud1Color;
+            float     _Cloud1Depth;
+            float4    _Cloud1Speed;
+            float4    _Cloud1Offset;
 
-            sampler2D _Cloud2Tex;
             float4    _Cloud2Color;
             float     _Cloud2Depth;
             float4    _Cloud2Speed;
+            float4    _Cloud2Offset;
 
-            sampler2D _ObjTex;
-            float4    _ObjColor;
-            float     _ObjDepth;
+            float4    _Cloud3Color;
+            float     _Cloud3Depth;
+            float4    _Cloud3Speed;
+            float4    _Cloud3Offset;
 
-            sampler2D _GlassNormal;
-            float     _GlassNormalStrength;
-            float     _GlassGloss;
-            float4    _GlassSpecColor;
+            float4    _Cloud4Color;
+            float     _Cloud4Depth;
+            float4    _Cloud4Speed;
+            float4    _Cloud4Offset;
+
             float     _BlurStrength;
             float     _BlurRadius;
 
@@ -123,9 +144,6 @@ Shader "Custom/FogWindow"
                 float2 uv         : TEXCOORD0;
                 // 接空間での視線ベクトル（パララックスのスライド量に使用）
                 float3 viewDirTS  : TEXCOORD1;
-                // 接空間でのライト方向（ガラスのスペキュラに使用）
-                float3 lightDirTS : TEXCOORD2;
-                float3 worldNormal: TEXCOORD3;
             };
 
             v2f vert (appdata v)
@@ -142,13 +160,9 @@ Shader "Custom/FogWindow"
                 // 視線・ライトをオブジェクト空間へ
                 float3 objCamPos   = mul(unity_WorldToObject, float4(_WorldSpaceCameraPos, 1)).xyz;
                 float3 objViewDir  = objCamPos - v.vertex.xyz;
-                float3 objLightDir = mul((float3x3)unity_WorldToObject, _WorldSpaceLightPos0.xyz);
 
                 // 接空間へ射影
                 o.viewDirTS  = float3(dot(objViewDir,  t), dot(objViewDir,  b), dot(objViewDir,  n));
-                o.lightDirTS = float3(dot(objLightDir, t), dot(objLightDir, b), dot(objLightDir, n));
-
-                o.worldNormal = UnityObjectToWorldNormal(v.normal);
                 return o;
             }
 
@@ -169,6 +183,23 @@ Shader "Custom/FogWindow"
                 return c;
             }
 
+            // 雲1層分の合成。共有テクスチャ _CloudTex を、層ごとの
+            // Tint / Depth / Speed / Offset で全体タイリング（中央1/3切り出しは
+            // 使わない）してブレンドする。視差は Sun/Moon と同符号(-paraDir)で、
+            // 全体写像のため視差の効きが中央1/3層の1/3になるぶん 3 倍する。
+            // 縦(V)は中央1段(V∈[0,1])の外を Alpha=0 にして下地を見せ、横は Wrap。
+            // 同じ絵でも Offset/Speed/Depth を変えれば別々の雲帯として重なる。
+            fixed3 BlendCloud(fixed3 col, float2 uv, float2 paraDir,
+                              float4 tint, float depth, float2 speed, float2 offset)
+            {
+                float2 para   = -paraDir * depth * 3.0;
+                float2 scroll = frac(speed * _Time.y);   // 時間経過で常時加算
+                float2 texUV  = uv - offset + para + scroll;
+                float4 c = tex2D(_CloudTex, texUV);
+                c.a *= step(0.0, texUV.y) * step(texUV.y, 1.0);
+                return lerp(col, c.rgb * tint.rgb, c.a * tint.a);
+            }
+
             // 窓 UV(uv) と視差方向(paraDir) を受け取り、空＋全レイヤーを
             // 手前→奥に合成した「ガラス越しの景色」の色を返す。
             // ガラス表面のスペキュラはここには含めない（ブラー対象外のため）。
@@ -179,7 +210,9 @@ Shader "Custom/FogWindow"
                 // ===== ベース（下地）: 空＋地面の上下グラデーション =====
                 // _HorizonHeight を境界に、上は空(Top/Bottom)、下は地面(Top/Bottom)。
                 // 境界(地平線)で Sky Bottom と Ground Top が接する。
-                float horizon = _HorizonHeight;
+                // 水平線は最奥の「景物」なので視差で上下にスライドさせる。符号は奥側
+                // レイヤー（Sun/Obj）が +paraDir.y 方向に流れるのと揃える。
+                float horizon = _HorizonHeight + paraDir.y * _HorizonDepth;
                 fixed3 skyCol    = lerp(_SkyBottomColor.rgb, _SkyTopColor.rgb,
                                         saturate((uv.y - horizon) / max(1.0 - horizon, 1e-3)));
                 fixed3 groundCol = lerp(_GroundBottomColor.rgb, _GroundTopColor.rgb,
@@ -189,47 +222,26 @@ Shader "Custom/FogWindow"
                 // ===== Layer 1: 太陽・月（最奥・視差最大）=====
                 {
                     float2 para = -paraDir * _SunDepth;
-                    float4 s = SampleLayer(_SunTex, uv, para, 0);
+                    float2 baseUV = uv / 3.0 + (1.0 / 3.0);
+                    // 0除算を防ぐため max で保護し、中心 (0.5, 0.5) を基準としてスケーリング
+                    float2 sunUV = (baseUV - 0.5 - _SunOffset.xy) / max(_SunScale.xy, 0.0001) + 0.5 + para;
+                    float4 s = tex2D(_SunTex, sunUV);
+                    // タイリング防止 (U, V両方の範囲外で Alpha = 0)
+                    s.a *= step(0.0, sunUV.x) * step(sunUV.x, 1.0) * step(0.0, sunUV.y) * step(sunUV.y, 1.0);
                     col = lerp(col, s.rgb * _SunColor.rgb, s.a * _SunColor.a);
                     col += s.rgb * _SunColor.rgb * s.a * _SunColor.a * _SunEmission;
                 }
 
-                // ===== Layer 2: 流れる雲・奥（自動スクロール・全体タイリング）=====
-                // 雲は背景として全体をタイリングさせるため、中央1/3切り出し
-                // （SampleLayer）は使わない。窓 UV(0..1) をテクスチャ全体(0..1)へ
-                // 写像し、視差は Sun/Moon と同じ符号（-paraDir）、その上に時間
-                // スクロールを加算して Wrap で全体を繰り返す。
-                {
-                    // 全体タイリングのため uv は /3 しない。視差の効きが中央1/3切り出し層の
-                    // 1/3 になるので、Sun/Moon と同じ調整幅(奥行き)に揃えるため 3 倍する。
-                    float2 para   = -paraDir * _CloudDepth * 3.0;
-                    float2 scroll = frac(_CloudSpeed.xy * _Time.y);   // 時間経過で常時加算
-                    float2 texUV  = uv + para + scroll;
-                    float4 c = tex2D(_CloudTex, texUV);
-                    // 縦タイリング禁止: 中央1段(V∈[0,1])の外は Sky Base を見せる（横は Wrap）
-                    c.a *= step(0.0, texUV.y) * step(texUV.y, 1.0);
-                    col = lerp(col, c.rgb * _CloudColor.rgb, c.a * _CloudColor.a);
-                }
+                // ===== 雲4層（共有テクスチャ・自動スクロール・全体タイリング）=====
+                // 1枚の _CloudTex を Tint/Depth/Speed/Offset の異なる4層として
+                // 奥→手前の順に重ねる。Depth が大きいほど奥（視差で大きく流れる）、
+                // 各 Offset で同じ絵の別の部分を見せて被りを避ける。
+                col = BlendCloud(col, uv, paraDir, _Cloud1Color, _Cloud1Depth, _Cloud1Speed.xy, _Cloud1Offset.xy);
+                col = BlendCloud(col, uv, paraDir, _Cloud2Color, _Cloud2Depth, _Cloud2Speed.xy, _Cloud2Offset.xy);
+                col = BlendCloud(col, uv, paraDir, _Cloud3Color, _Cloud3Depth, _Cloud3Speed.xy, _Cloud3Offset.xy);
+                col = BlendCloud(col, uv, paraDir, _Cloud4Color, _Cloud4Depth, _Cloud4Speed.xy, _Cloud4Offset.xy);
 
-                // ===== Layer 2b: 流れる雲・手前（Layer 2 と同手法・別パラメータ）=====
-                // 奥の雲より手前に重ねる二層目。視差(奥行き)とスクロール速度を
-                // 個別に設定でき、二枚の雲が異なる速さで流れて奥行きを感じさせる。
-                {
-                    float2 para   = -paraDir * _Cloud2Depth * 3.0;
-                    float2 scroll = frac(_Cloud2Speed.xy * _Time.y);
-                    float2 texUV  = uv + para + scroll;
-                    float4 c = tex2D(_Cloud2Tex, texUV);
-                    c.a *= step(0.0, texUV.y) * step(texUV.y, 1.0);
-                    col = lerp(col, c.rgb * _Cloud2Color.rgb, c.a * _Cloud2Color.a);
-                }
 
-                // ===== Layer 3: 中景（山・街・樹木）=====
-                // Sun/Moon と全く同じ実装（視差のみ・動的効果なし）。
-                {
-                    float2 para = -paraDir * _ObjDepth;
-                    float4 o = SampleLayer(_ObjTex, uv, para, 0);
-                    col = lerp(col, o.rgb * _ObjColor.rgb, o.a * _ObjColor.a);
-                }
 
                 return col;
             }
@@ -248,16 +260,10 @@ Shader "Custom/FogWindow"
 
             fixed4 frag (v2f i) : SV_Target
             {
-                // ---- ガラス法線（手前のガラス表面のゆらぎ）----
-                float3 glassN = UnpackNormal(tex2D(_GlassNormal, i.uv));
-                glassN.xy *= _GlassNormalStrength;
-                glassN = normalize(glassN);
-
                 // 視差の基準方向。z で割って傾きに比例したスライド量を得る。
                 float3 vDir = normalize(i.viewDirTS);
                 float  vz   = max(abs(vDir.z), 1e-3);
-                // ガラス法線で視差方向を微妙に屈折させ、奥の景色を歪ませる
-                float2 paraDir = (vDir.xy + glassN.xy * 0.05) / vz;
+                float2 paraDir = vDir.xy / vz;
 
                 // ===== ガラス越しの景色（曇りガラスならディスクブラーで平均）=====
                 fixed3 col;
@@ -286,15 +292,6 @@ Shader "Custom/FogWindow"
                 {
                     col = ComposeScene(i.uv, paraDir);
                 }
-
-                // ===== 手前のガラス表面: 微細スペキュラ（実体のない光と空気感）=====
-                float3 lDir = normalize(i.lightDirTS);
-                float3 vView = normalize(i.viewDirTS);
-                float3 h = normalize(lDir + vView);
-                float ndoth = saturate(dot(glassN, h));
-                float specPower = lerp(8.0, 256.0, _GlassGloss);
-                float spec = pow(ndoth, specPower) * _GlassGloss;
-                col += _GlassSpecColor.rgb * spec * _LightColor0.rgb;
 
                 return fixed4(col, 1.0);
             }
