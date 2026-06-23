@@ -19,23 +19,23 @@ Shader "Custom/FogWindow"
         _SkyTopColor    ("Sky Top Color",    Color) = (0.20, 0.45, 0.85, 1)
         _SkyBottomColor ("Sky Bottom Color", Color) = (0.75, 0.85, 0.95, 1)
 
-        [Header(Layer 1 - Sun  Moon)]
+        [Header(Layer 1 Sun Moon)]
         [NoScaleOffset] _SunTex   ("Sun / Moon (RGBA)", 2D) = "black" {}
         _SunColor  ("Sun Color", Color) = (1.0, 0.95, 0.8, 1)
         _SunDepth  ("Sun Depth (parallax)",  Range(0, 0.5)) = 0.45
 
-        [Header(Layer 2 - Clouds)]
+        [Header(Layer 2 Clouds)]
         [NoScaleOffset] _CloudTex ("Cloud (RGBA)", 2D) = "black" {}
         _CloudColor ("Cloud Tint", Color) = (1, 1, 1, 1)
         _CloudDepth ("Cloud Depth (parallax)", Range(0, 0.5)) = 0.30
         _CloudSpeed ("Cloud Speed (xy)", Vector) = (0.01, 0.0, 0, 0)
 
-        [Header(Layer 3 - Mid Scenery)]
+        [Header(Layer 3 Mid Scenery)]
         [NoScaleOffset] _ObjTex ("Mid Scenery (RGBA)", 2D) = "black" {}
         _ObjColor ("Mid Scenery Tint", Color) = (1, 1, 1, 1)
         _ObjDepth ("Object Depth (parallax)", Range(0, 0.5)) = 0.18
 
-        [Header(Layer 4 - Near Plants)]
+        [Header(Layer 4 Near Plants)]
         [NoScaleOffset] _PlantTex ("Near Plant (RGBA)", 2D) = "black" {}
         _PlantColor   ("Plant Tint", Color) = (1, 1, 1, 1)
         _PlantDepth   ("Plant Depth (parallax)", Range(0, 0.5)) = 0.08
@@ -47,6 +47,7 @@ Shader "Custom/FogWindow"
         _GlassNormalStrength ("Glass Normal Strength", Range(0, 2)) = 0.5
         _GlassGloss ("Glass Gloss (reflection)", Range(0, 1)) = 0.5
         _GlassSpecColor ("Glass Spec Color", Color) = (1, 1, 1, 1)
+        _BlurStrength ("Blur Strength", Range(0, 1)) = 0.0
     }
 
     SubShader
@@ -96,6 +97,7 @@ Shader "Custom/FogWindow"
             float     _GlassNormalStrength;
             float     _GlassGloss;
             float4    _GlassSpecColor;
+            float     _BlurStrength;
 
             struct appdata
             {
@@ -144,14 +146,22 @@ Shader "Custom/FogWindow"
             // 窓 UV(0..1) をテクスチャ中央 1/3 (1/3..2/3) へ写像し、
             // 視差オフセットで隠れていた外側 2/3 をスライド露出させる。
             // 範囲 0..1 を超えたサンプルはマスクで Alpha=0（フチの引き延ばし防止）。
+            //
+            // extraScroll（雲のスクロールや草木の揺れ）は時間で無限に増加し得るため、
+            // マスク判定には含めない。マスクは「窓写像＋視差」位置のみで決め、
+            // スクロール分はテクスチャの繰り返し（Wrap）で流す。
             float4 SampleLayer(sampler2D tex, float2 uv, float2 parallax, float2 extraScroll)
             {
-                float2 texUV = uv / 3.0 + (1.0 / 3.0) + parallax + extraScroll;
+                // 視差で実際に窓へ現れる位置（フチの引き延ばし判定はこれで行う）
+                float2 baseUV = uv / 3.0 + (1.0 / 3.0) + parallax;
+                // 実サンプル位置。スクロール分は frac で 0..1 に巻き取り Wrap で流す。
+                float2 texUV  = baseUV + frac(extraScroll);
 
                 float4 c = tex2D(tex, texUV);
 
                 // [0,1] の外を完全カット（clamp/tiling による線の伸びを防止）
-                float2 inside = step(0.0, texUV) * step(texUV, 1.0);
+                // ※ スクロールを除いた baseUV で判定する
+                float2 inside = step(0.0, baseUV) * step(baseUV, 1.0);
                 float mask = inside.x * inside.y;
                 c.a *= mask;
                 return c;
@@ -175,29 +185,37 @@ Shader "Custom/FogWindow"
 
                 // ===== Layer 1: 太陽・月（最奥・視差最大）=====
                 {
-                    float2 para = paraDir * _SunDepth;
+                    float2 para = -paraDir * _SunDepth;
                     float4 s = SampleLayer(_SunTex, i.uv, para, 0);
                     col = lerp(col, s.rgb * _SunColor.rgb, s.a * _SunColor.a);
                 }
 
-                // ===== Layer 2: 流れる雲（自動スクロール）=====
+                // ===== Layer 2: 流れる雲（自動スクロール・全体タイリング）=====
+                // 雲は背景として全体をタイリングさせるため、中央1/3切り出し
+                // （SampleLayer）は使わない。窓 UV(0..1) をテクスチャ全体(0..1)へ
+                // 写像し、視差は Sun/Moon と同じ符号（-paraDir）、その上に時間
+                // スクロールを加算して Wrap で全体を繰り返す。
                 {
-                    float2 para   = paraDir * _CloudDepth;
-                    float2 scroll = _CloudSpeed.xy * _Time.y;   // 時間経過で常時加算
-                    float4 c = SampleLayer(_CloudTex, i.uv, para, scroll);
+                    float2 para   = -paraDir * _CloudDepth;
+                    float2 scroll = frac(_CloudSpeed.xy * _Time.y);   // 時間経過で常時加算
+                    float2 texUV  = i.uv + para + scroll;
+                    float4 c = tex2D(_CloudTex, texUV);
                     col = lerp(col, c.rgb * _CloudColor.rgb, c.a * _CloudColor.a);
                 }
 
                 // ===== Layer 3: 中景（山・街・樹木）=====
+                // Sun/Moon と全く同じ実装（視差のみ・動的効果なし）。
                 {
-                    float2 para = paraDir * _ObjDepth;
+                    float2 para = -paraDir * _ObjDepth;
                     float4 o = SampleLayer(_ObjTex, i.uv, para, 0);
                     col = lerp(col, o.rgb * _ObjColor.rgb, o.a * _ObjColor.a);
                 }
 
                 // ===== Layer 4: 近景の草木（風揺れ）=====
+                // 視差は Sun/Moon と同じ符号（-paraDir）で統一し、その上に
+                // サイン波による左右の揺れだけを加算する。
                 {
-                    float2 para = paraDir * _PlantDepth;
+                    float2 para = -paraDir * _PlantDepth;
                     // 根本(UV.y=0)は動かさず、上部ほど揺れ幅を大きく。
                     float heightFactor = saturate(i.uv.y);
                     float sway = sin(_Time.y * _WindSpeed + i.uv.y * 3.0)
