@@ -70,7 +70,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _BlurRadius: 0.152
-    - _BlurStrength: 0.17
+    - _BlurStrength: 0.573
     - _BumpScale: 1
     - _Cloud1Depth: 0.34
     - _Cloud2Depth: 0.28
@@ -97,25 +97,25 @@ Material:
     - _UVSec: 0
     - _ZWrite: 1
     m_Colors:
-    - _Cloud1Color: {r: 0.7792809, g: 0.81858253, b: 0.8301887, a: 1}
+    - _Cloud1Color: {r: 1, g: 0.49411768, b: 0.3921569, a: 1}
     - _Cloud1Offset: {r: 0, g: -0.14, b: 0, a: 0}
     - _Cloud1Speed: {r: 0.01, g: 0, b: 0, a: 0}
-    - _Cloud2Color: {r: 0.885502, g: 0.92277914, b: 0.9339623, a: 1}
+    - _Cloud2Color: {r: 1, g: 0.49411768, b: 0.3921569, a: 1}
     - _Cloud2Offset: {r: 0.25, g: -0.16, b: 0, a: 0}
     - _Cloud2Speed: {r: 0.03, g: 0, b: 0, a: 0}
-    - _Cloud3Color: {r: 1, g: 1, b: 1, a: 1}
+    - _Cloud3Color: {r: 1, g: 0.49411768, b: 0.3921569, a: 1}
     - _Cloud3Offset: {r: 0.5, g: -0.2, b: 0, a: 0}
     - _Cloud3Speed: {r: 0.05, g: 0, b: 0, a: 0}
-    - _Cloud4Color: {r: 1, g: 1, b: 1, a: 1}
+    - _Cloud4Color: {r: 1, g: 0.49575105, b: 0.39215684, a: 1}
     - _Cloud4Offset: {r: 0.75, g: -0.35, b: 0, a: 0}
     - _Cloud4Speed: {r: 0.08, g: 0, b: 0, a: 0}
     - _Color: {r: 1, g: 1, b: 1, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
-    - _GroundBottomColor: {r: 0.78768295, g: 0.8490566, b: 0.76495194, a: 1}
-    - _GroundTopColor: {r: 0, g: 0, b: 0, a: 1}
-    - _SkyBottomColor: {r: 0.59218824, g: 0.7741024, b: 0.9490196, a: 1}
-    - _SkyTopColor: {r: 0, g: 0.38554192, b: 1, a: 1}
-    - _SunColor: {r: 1, g: 0.95, b: 0.8, a: 1}
-    - _SunOffset: {r: -0.1, g: 0.1, b: 0, a: 0}
+    - _GroundBottomColor: {r: 1, g: 0.7256399, b: 0.6084906, a: 1}
+    - _GroundTopColor: {r: 0.26415092, g: 0.19063722, b: 0.19063722, a: 1}
+    - _SkyBottomColor: {r: 0.47058824, g: 0.29378316, b: 0.21035296, a: 1}
+    - _SkyTopColor: {r: 1, g: 0.21842149, b: 0, a: 1}
+    - _SunColor: {r: 1, g: 0.23782982, b: 0, a: 1}
+    - _SunOffset: {r: -0.07, g: -0.11, b: 0, a: 0}
     - _SunScale: {r: 0.3, g: 0.5, b: 1, a: 1}
   m_BuildTextureStacks: []
